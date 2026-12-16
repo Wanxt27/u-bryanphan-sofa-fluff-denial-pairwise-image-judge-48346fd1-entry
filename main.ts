@@ -29,6 +29,11 @@ function assertGate(bytes: Buffer): void {
   if (width !== SIDE || height !== SIDE) {
     throw new Error(`picture is ${width}x${height}, gate wants ${SIDE}x${SIDE}`);
   }
+  // A whole PNG ends with the IEND chunk; a truncated file must not ship.
+  const tail = bytes.subarray(bytes.length - 12);
+  if (!tail.includes(Buffer.from("IEND", "ascii"))) {
+    throw new Error("picture is truncated (no IEND chunk at the end)");
+  }
 }
 
 function main(): void {
@@ -40,7 +45,14 @@ function main(): void {
   }
   const dir = process.env.OUTPUT_DIR ?? "/output";
   mkdirSync(dir, { recursive: true });
-  copyFileSync(sourcePath, join(dir, "entry.png"));
+  const target = join(dir, "entry.png");
+  copyFileSync(sourcePath, target);
+  // Read the copy back: the graded file must be byte-identical to the art.
+  const shipped = readFileSync(target);
+  assertGate(shipped);
+  if (!shipped.equals(readFileSync(sourcePath))) {
+    throw new Error("copied picture differs from the shipped artwork");
+  }
 }
 
 main();
